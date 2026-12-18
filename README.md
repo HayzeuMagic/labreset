@@ -172,6 +172,15 @@ PCs whose address isn't a lab address (`10.3.3.1xx`) are shown by their full IP 
 
 > The PCs must be **switched on** to be found. A PC that is off can't be found, but it doesn't need shutting down either.
 
+#### (Optional) Give the PCs your own names
+
+Instead of "PC 62" you can call a PC anything you like, for example **Front row left**. The name is shown in the list, on the tiles and in the log.
+
+- **Every PC at once:** in **section 2**, click **Rename PCs...**. Type a name for each PC and press **Enter** to move down to the next one, then click **OK**. Leave a name empty to go back to the PC number. **Clear all names** sets every PC back to its number.
+- **One PC:** select it in the list and press **F2**, or right-click its tile and choose **Rename this PC...**.
+
+> This only changes the name inside Lab Reset. The PC's real Windows computer name stays the same.
+
 ---
 
 ### Step 4: Tick the PCs you want to work on

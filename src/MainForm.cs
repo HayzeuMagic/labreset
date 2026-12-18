@@ -135,7 +135,10 @@ namespace LabReset
             var pcHint = new Label { Text = "PC number: 62 (= 10.3.3.162), several: 61, 62   or a full IP: 10.3.3.162   range: 10.3.3.{101-130}", Height = 18, AutoEllipsis = true, ForeColor = SystemColors.GrayText };
             lvPcs = MakeList(new[] { "PC", "IP address", "VMs folder", "Status" }, new[] { 70, 95, 105, 300 });
             lvPcs.Sorting = SortOrder.Ascending;
-            var pcButtons = Row(Btn("Remove", RemovePcs_Click), Btn("Tick all", (s, e) => SetAllChecked(lvPcs, true), false),
+            lvPcs.LabelEdit = true; // F2 (or click a selected PC's name) renames it right in the list
+            lvPcs.BeforeLabelEdit += (s, e) => { if (busy) e.CancelEdit = true; };
+            lvPcs.AfterLabelEdit += PcLabelEdited;
+            var pcButtons = Row(Btn("Remove", RemovePcs_Click), Btn("Rename PCs...", (s, e) => RenamePcs(SelectedPc())), Btn("Tick all", (s, e) => SetAllChecked(lvPcs, true), false),
                                 Btn("Tick none", (s, e) => SetAllChecked(lvPcs, false), false), Btn("Test connection", TestPcs_Click),
                                 Btn("Network login...", NetLogin_Click));
             var gPc = Group("2. Lab computers   (tick the PCs to work on)", lvPcs, new Control[] { pcAddRow, pcHint }, new Control[] { pcButtons });
@@ -173,6 +176,8 @@ namespace LabReset
             tileMenu.Items.Add("⏻  Shut down this PC...", null, (s, e) => Power_Click(false, new List<string> { menuPc }, false));
             tileMenu.Items.Add("↻  Restart this PC...", null, (s, e) => Power_Click(true, new List<string> { menuPc }, false));
             tileMenu.Items.Add("Cancel shutdown", null, (s, e) => CancelShutdown(new List<string> { menuPc }));
+            tileMenu.Items.Add(new ToolStripSeparator());
+            tileMenu.Items.Add("Rename this PC...", null, (s, e) => RenamePcs(menuPc));
 
             // ---- status
             progress = new ProgressBar { Height = 16 };
@@ -694,9 +699,7 @@ namespace LabReset
         void AddTile(string pc, bool isChecked)
         {
             if (tiles.ContainsKey(pc)) return;
-            string label = pc == PcNames.ThisPc ? "This PC" : PcNames.Number(pc);
-            string tip = pc == PcNames.ThisPc ? "This PC (" + Environment.MachineName + ")" : PcNames.Display(pc);
-            var t = new PcTile(pc, label, tip + "\nClick to tick / untick") { Ticked = isChecked, Font = Font };
+            var t = new PcTile(pc, PcNames.Number(pc), TileTip(pc)) { Ticked = isChecked, Font = Font };
             t.SetState(TileState.Idle, 0, isChecked ? "Ready" : "Not ticked");
             t.TickToggled += (s, e) =>
             {
@@ -709,6 +712,7 @@ namespace LabReset
             {
                 if (busy) return;
                 menuPc = pc;
+                string label = PcNames.Number(pc); // read now: the PC may have been renamed since the tile was made
                 tileMenu.Items[0].Text = "⏻  Shut down " + label + "...";
                 tileMenu.Items[1].Text = "↻  Restart " + label + "...";
                 tileMenu.Show(t, e.Location);
@@ -718,6 +722,61 @@ namespace LabReset
             // keep the tiles in PC-number order
             var ordered = tiles.Values.OrderBy(x => SortKey(x.Pc)).ThenBy(x => x.Pc, StringComparer.OrdinalIgnoreCase).ToList();
             for (int i = 0; i < ordered.Count; i++) tilePanel.Controls.SetChildIndex(ordered[i], i);
+        }
+
+        static string TileTip(string pc)
+        {
+            return PcNames.Display(pc) + "\nClick to tick / untick.  Right-click to shut down, restart or rename.";
+        }
+
+        // ------------------------------------------------------------------ renaming PCs
+        string SelectedPc()
+        {
+            return lvPcs.SelectedItems.Count > 0 ? (string)lvPcs.SelectedItems[0].Tag : null;
+        }
+
+        /// <summary>Opens "Rename PCs" with every PC in the list; focusPc's name box gets the cursor.</summary>
+        void RenamePcs(string focusPc)
+        {
+            if (busy) return;
+            var pcs = lvPcs.Items.Cast<ListViewItem>().Select(i => (string)i.Tag)
+                           .OrderBy(SortKey).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            using (var f = new RenameForm(pcs, focusPc, Font))
+            {
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                int changed = 0;
+                foreach (var n in f.Names)
+                    if (ApplyPcName(n.Key, n.Value)) changed++;
+                if (changed > 0) { Logger.Write("Renamed " + changed + " PC(s)."); SaveSettings(); }
+            }
+        }
+
+        /// <summary>F2 / click-to-edit in the PC list.</summary>
+        void PcLabelEdited(object sender, LabelEditEventArgs e)
+        {
+            e.CancelEdit = true; // the list text is set by ApplyPcName (an empty name shows the PC number again)
+            if (e.Label == null || busy) return; // edit cancelled with Esc
+            string pc = (string)lvPcs.Items[e.Item].Tag;
+            if (ApplyPcName(pc, e.Label)) SaveSettings();
+        }
+
+        /// <summary>Renames a PC in Lab Reset and updates its row and tile. Returns false if the name didn't change.</summary>
+        bool ApplyPcName(string pc, string name)
+        {
+            string before = PcNames.Number(pc);
+            PcNames.SetName(pc, name);
+            string after = PcNames.Number(pc);
+            if (after == before) return false;
+            Logger.Write("  " + before + " is now called '" + after + "'" + (PcNames.GetName(pc) == null ? " (its default name)" : "") + ".");
+            BeginInvoke(new Action(() => // after the list has finished its own label edit
+            {
+                foreach (ListViewItem i in lvPcs.Items)
+                    if (string.Equals((string)i.Tag, pc, StringComparison.OrdinalIgnoreCase)) i.Text = after;
+                lvPcs.Sort();
+                PcTile t;
+                if (tiles.TryGetValue(pc, out t)) t.SetLabel(after, TileTip(pc));
+            }));
+            return true;
         }
 
         void RemoveTile(string pc)
@@ -856,7 +915,7 @@ namespace LabReset
         {
             var items = lvPcs.SelectedItems.Cast<ListViewItem>().Where(i => (string)i.Tag != PcNames.ThisPc).ToList();
             if (items.Count == 0) { Msg("Click a PC to select it (hold Ctrl or Shift for several), then click Remove.\n'This PC' can't be removed - just untick it."); return; }
-            foreach (ListViewItem i in items) { RemoveTile((string)i.Tag); lvPcs.Items.Remove(i); }
+            foreach (ListViewItem i in items) { RemoveTile((string)i.Tag); PcNames.SetName((string)i.Tag, ""); lvPcs.Items.Remove(i); }
             UpdateTileSummary();
             SaveSettings();
         }

@@ -25,6 +25,45 @@ namespace LabReset
 
         public static string LabIp(int number) { return LabPrefix + number.ToString("00"); }
 
+        // ------------------------------------------------------------------ custom names
+        /// <summary>Names the teacher gave PCs (e.g. "Front row left"), keyed by IP / computer name. Shown instead of "PC 62".</summary>
+        static readonly Dictionary<string, string> custom = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public const int MaxNameLength = 40;
+
+        /// <summary>The custom name of a PC, or null if it has none.</summary>
+        public static string GetName(string pc)
+        {
+            string n;
+            lock (custom) return pc != null && custom.TryGetValue(pc, out n) ? n : null;
+        }
+
+        /// <summary>Gives a PC a custom name. An empty name (or its default name) goes back to the default, e.g. "PC 62".</summary>
+        public static void SetName(string pc, string name)
+        {
+            if (string.IsNullOrEmpty(pc)) return;
+            name = CleanName(name);
+            lock (custom)
+            {
+                if (name.Length == 0 || name == DefaultNumber(pc)) custom.Remove(pc);
+                else custom[pc] = name;
+            }
+        }
+
+        /// <summary>All custom names, for saving.</summary>
+        public static List<KeyValuePair<string, string>> AllNames()
+        {
+            lock (custom) return custom.ToList();
+        }
+
+        /// <summary>Trims a name, replaces characters that would break the settings file and cuts it to MaxNameLength.</summary>
+        public static string CleanName(string name)
+        {
+            if (name == null) return "";
+            name = Regex.Replace(name, @"[\s|]+", " ").Trim();
+            return name.Length > MaxNameLength ? name.Substring(0, MaxNameLength).TrimEnd() : name;
+        }
+
         public static List<string> LabPcs() { return LabPcNumbers.Select(LabIp).ToList(); }
 
         static readonly Regex Valid = new Regex(@"^[A-Za-z0-9][A-Za-z0-9\-_.]{0,62}$");
@@ -63,10 +102,16 @@ namespace LabReset
         }
 
         /// <summary>
-        /// The PC number: last 2 digits of a lab IP address (10.3.3.162 -> "PC 62"), or the digits at the end of a name.
+        /// The PC's custom name if it was renamed, otherwise the PC number: last 2 digits of a lab IP address (10.3.3.162 -> "PC 62"), or the digits at the end of a name.
         /// Other IP addresses (e.g. another floor's 10.3.3.211 or 10.3.4.62) are shown in full, so they can't be mixed up with lab PCs.
         /// </summary>
         public static string Number(string pc)
+        {
+            return GetName(pc) ?? DefaultNumber(pc);
+        }
+
+        /// <summary>The name a PC has when it isn't renamed: "PC 62", "This PC" or the full address.</summary>
+        public static string DefaultNumber(string pc)
         {
             if (pc == ThisPc) return "This PC";
             if (IsIPv4(pc))
@@ -82,7 +127,7 @@ namespace LabReset
         /// <summary>Name used in the log and results, e.g. "PC 62 (10.3.3.162)".</summary>
         public static string Display(string pc)
         {
-            if (pc == ThisPc || (IsLocal(pc) && !IsIPv4(pc))) return "This PC (" + Environment.MachineName + ")";
+            if (pc == ThisPc || (IsLocal(pc) && !IsIPv4(pc))) return (GetName(pc) ?? "This PC") + " (" + Environment.MachineName + ")";
             string n = Number(pc);
             return n == pc ? pc : n + " (" + pc + ")";
         }

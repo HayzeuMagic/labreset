@@ -47,6 +47,10 @@ namespace LabReset
                     case "owncopy": s.OwnCopy = v == "1"; break;
                     case "minmatch": if (int.TryParse(v, out n)) s.MinMatch = Math.Max(10, Math.Min(100, n)); break;
                     case "zip": if (v.Length > 0) s.CheckedZips.Add(v); break;
+                    case "name": // Name=<pc>|<custom name>
+                        int c = v.IndexOf('|');
+                        if (c > 0 && c < v.Length - 1) PcNames.SetName(v.Substring(0, c), v.Substring(c + 1));
+                        break;
                     case "pc":
                         int b = v.IndexOf('|');
                         if (b > 0 && b < v.Length - 1) s.Pcs.Add(new KeyValuePair<string, bool>(v.Substring(b + 1), v.Substring(0, b) == "1"));
@@ -73,6 +77,7 @@ namespace LabReset
             };
             foreach (string z in CheckedZips) lines.Add("Zip=" + z);
             foreach (var p in Pcs) lines.Add("PC=" + (p.Value ? "1" : "0") + "|" + p.Key);
+            foreach (var n in PcNames.AllNames()) lines.Add("Name=" + n.Key + "|" + n.Value);
             File.WriteAllLines(file, lines);
         }
     }

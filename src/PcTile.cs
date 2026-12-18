@@ -36,13 +36,22 @@ namespace LabReset
         static readonly Color CTrack = Color.FromArgb(226, 230, 236);
 
         public readonly string Pc;
-        readonly string number;
+        string number;
         bool ticked = true, hover;
         TileState state = TileState.Idle;
         int percent;
         string detail = "";
         readonly ToolTip tip = new ToolTip();
-        readonly string tooltip;
+        string tooltip;
+
+        /// <summary>Changes the name shown under the monitor and the tooltip (after the PC is renamed).</summary>
+        public void SetLabel(string label, string tooltipText)
+        {
+            number = label;
+            tooltip = tooltipText;
+            tip.SetToolTip(this, tooltipText);
+            Invalidate();
+        }
 
         public event EventHandler TickToggled;
         /// <summary>The ⏻ button was clicked, or the tile was right-clicked. Location = where to show the menu.</summary>
@@ -194,11 +203,11 @@ namespace LabReset
                 using (GraphicsPath bp = Round(new RectangleF(cx - 20, screenOuter.Bottom + 9, 40, 5), 2)) g.FillPath(b, bp);
             }
 
-            // PC number
+            // PC number or custom name (long names get "..." - the full name is in the tooltip)
             using (var f = new Font(Font.FontFamily, 10.5f, FontStyle.Bold))
             using (var b = new SolidBrush(Color.FromArgb(30, 34, 40)))
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center })
-                g.DrawString(number, f, b, new RectangleF(0, 96, w, 20), sf);
+            using (var sf = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+                g.DrawString(number, f, b, new RectangleF(4, 96, w - 8, 20), sf);
 
             // progress bar
             var track = new RectangleF(12, 119, w - 24, 9);
